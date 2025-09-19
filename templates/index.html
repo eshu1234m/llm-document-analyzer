@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Document Analyzer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary-color: #4f46e5;
+            --secondary-color: #10b981;
+            --background-start: #f5f7fa;
+            --background-end: #c3cfe2;
+            --card-background: rgba(255, 255, 255, 0.75);
+            --text-primary: #1f2937;
+            --text-secondary: #4b5563;
+            --shadow-color: rgba(0, 0, 0, 0.1);
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, var(--background-start), var(--background-end));
+            overflow-x: hidden;
+        }
+
+        .main-container {
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+
+        .drop-zone--over {
+            transform: scale(1.02);
+            box-shadow: 0 0 25px rgba(79, 70, 229, 0.3);
+        }
+        
+        /* Fade-in animation */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .fade-in {
+            animation: fadeIn 0.6s ease-out forwards;
+        }
+
+        /* Spinner animation */
+        .loader {
+            border-top-color: var(--primary-color);
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        /* Progress Circle */
+        .progress-circle {
+            transform: rotate(-90deg);
+        }
+        .progress-circle-bar {
+            stroke-dasharray: 251.2; /* 2 * PI * 40 */
+            stroke-dashoffset: 251.2;
+            transition: stroke-dashoffset 1s ease-out;
+            stroke-linecap: round;
+        }
+
+        /* Glassmorphism Card Effect */
+        .glass-card {
+            background: var(--card-background);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 8px 32px 0 var(--shadow-color);
+        }
+
+        .missing-field-tag {
+            background-color: #fee2e2;
+            color: #b91c1c;
+            padding: 4px 12px;
+            border-radius: 9999px;
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+
+        .checklist-item {
+            display: flex;
+            align-items: flex-start;
+        }
+        .checklist-item svg {
+            flex-shrink: 0;
+            margin-right: 0.75rem;
+            color: var(--secondary-color);
+        }
+
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div class="main-container w-full max-w-6xl mx-auto rounded-2xl shadow-2xl overflow-hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-2 min-h-[70vh]">
+
+            <!-- Left Pane: Upload & Info -->
+            <div class="p-8 md:p-12 flex flex-col justify-center bg-white/30">
+                <header class="mb-8">
+                    <div class="flex items-center gap-3 mb-4">
+                        <svg class="h-10 w-10 text-indigo-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75l3 3m0 0l3-3m-3 3v-7.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        <h1 class="text-3xl md:text-4xl font-bold text-gray-900">LLM Document Analyzer</h1>
+                    </div>
+                    <p class="mt-2 text-md md:text-lg text-gray-600">Instantly classify documents and uncover missing information with the power of AI.</p>
+                </header>
+                
+                <form id="upload-form" class="space-y-6">
+                    <div id="drop-zone" class="relative w-full h-48 flex justify-center items-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-2xl transition-all duration-300 cursor-pointer hover:border-indigo-500 hover:bg-indigo-50">
+                        <div class="space-y-1 text-center">
+                             <svg class="mx-auto h-12 w-12 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m6.75 12l-3-3m0 0l-3 3m3-3v6m-1.5-15H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+                            </svg>
+                            <div class="flex text-sm text-gray-600">
+                                <label for="file-upload" class="relative cursor-pointer bg-transparent rounded-md font-medium text-indigo-600 hover:text-indigo-500">
+                                    <span id="file-name">Upload a PDF</span>
+                                    <input id="file-upload" name="file" type="file" class="sr-only" accept=".pdf">
+                                </label>
+                                <p id="drag-text" class="pl-1">or drag and drop</p>
+                            </div>
+                            <p class="text-xs text-gray-500">Maximum file size: 10MB</p>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Right Pane: Results -->
+            <div class="p-8 md:p-12 flex items-center justify-center glass-card">
+                <!-- Initial State / Loading State -->
+                <div id="initial-state" class="text-center">
+                     <svg class="mx-auto h-16 w-16 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 010 3.75H5.625a1.875 1.875 0 010-3.75z" />
+                    </svg>
+                    <h3 class="mt-2 text-lg font-medium text-gray-900">Your analysis will appear here</h3>
+                    <p class="mt-1 text-sm text-gray-500">Upload a document to get started.</p>
+                </div>
+                
+                <div id="loader" class="hidden flex-col justify-center items-center text-center">
+                    <div class="loader ease-linear rounded-full border-8 border-t-8 border-gray-200 h-24 w-24 mb-4"></div>
+                    <p class="text-lg font-semibold text-gray-700">Analyzing your document...</p>
+                    <p class="text-sm text-gray-500">This may take a few moments.</p>
+                </div>
+
+                <!-- Results State -->
+                <div id="results-section" class="hidden w-full">
+                    <div class="flex justify-between items-center mb-6">
+                         <h2 class="text-2xl font-bold text-gray-800">Analysis Report</h2>
+                         <button id="start-new-btn" class="text-sm font-medium text-indigo-600 hover:text-indigo-800 transition">Start New Analysis</button>
+                    </div>
+                   
+                    <div class="space-y-5">
+                        <div class="p-4 bg-white/50 rounded-lg">
+                            <h3 class="text-sm font-medium text-gray-500">Filename</h3>
+                            <p id="report-filename" class="text-md font-semibold text-gray-800"></p>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                            <div class="p-4 bg-white/50 rounded-lg text-center">
+                                <h3 class="text-sm font-medium text-gray-500 mb-2">Document Type</h3>
+                                <p id="report-type" class="text-2xl font-bold text-indigo-600"></p>
+                            </div>
+                            <div class="p-4 bg-white/50 rounded-lg flex flex-col items-center justify-center">
+                                <h3 class="text-sm font-medium text-gray-500 mb-2">Confidence Score</h3>
+                                <div class="relative w-24 h-24">
+                                    <svg class="w-full h-full progress-circle" viewBox="0 0 100 100">
+                                        <circle class="text-gray-200" stroke-width="10" stroke="currentColor" fill="transparent" r="40" cx="50" cy="50"/>
+                                        <circle class="progress-circle-bar text-indigo-600" stroke-width="10" stroke="currentColor" fill="transparent" r="40" cx="50" cy="50"/>
+                                    </svg>
+                                    <span id="report-confidence-text" class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-2xl font-bold text-indigo-600">0%</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="p-4 bg-white/50 rounded-lg">
+                            <h3 class="text-sm font-medium text-gray-500 mb-3">Missing Fields</h3>
+                            <div id="report-missing-fields" class="flex flex-wrap gap-2">
+                                <!-- Tags will be injected here -->
+                            </div>
+                        </div>
+                        <div class="p-4 bg-white/50 rounded-lg">
+                            <h3 class="text-sm font-medium text-gray-500 mb-3">Improvement Checklist</h3>
+                            <div id="report-recommendations" class="space-y-2 text-gray-700">
+                                <!-- List items will be injected here -->
+                            </div>
+                        </div>
+                        <a id="download-link" href="#" class="hidden w-full text-center mt-4 inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+                            Download Full Report
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-upload');
+        const fileNameDisplay = document.getElementById('file-name');
+        const uploadForm = document.getElementById('upload-form');
+        
+        const initialState = document.getElementById('initial-state');
+        const loader = document.getElementById('loader');
+        const resultsSection = document.getElementById('results-section');
+        const startNewBtn = document.getElementById('start-new-btn');
+
+        // Drag and Drop functionality
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drop-zone--over');
+        });
+
+        ['dragleave', 'dragend'].forEach(type => {
+            dropZone.addEventListener(type, () => {
+                dropZone.classList.remove('drop-zone--over');
+            });
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            if (e.dataTransfer.files.length) {
+                const droppedFile = e.dataTransfer.files[0];
+                if (droppedFile.type === 'application/pdf') {
+                    fileInput.files = e.dataTransfer.files;
+                    updateFileNameAndSubmit();
+                } else {
+                    alert('Only PDF files are allowed.');
+                }
+            }
+            dropZone.classList.remove('drop-zone--over');
+        });
+        
+        fileInput.addEventListener('change', updateFileNameAndSubmit);
+
+        function updateFileNameAndSubmit() {
+            if (fileInput.files.length > 0) {
+                fileNameDisplay.textContent = fileInput.files[0].name;
+                submitForm();
+            }
+        }
+
+        function submitForm() {
+            const formData = new FormData(uploadForm);
+            
+            // Switch to loading view
+            initialState.classList.add('hidden');
+            loader.classList.remove('hidden');
+            resultsSection.classList.add('hidden');
+
+            fetch('http://127.0.0.1:5000/upload', {
+                method: 'POST',
+                body: formData,
+            })
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error('Network response was not ok');
+                }
+                return response.json();
+            })
+            .then(data => {
+                displayResults(data);
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                displayResults({
+                    filename: fileInput.files.length > 0 ? fileInput.files[0].name : "Unknown",
+                    document_type: "Upload Failed",
+                    confidence_score: 0,
+                    missing_fields: [],
+                    recommendations: "Could not analyze the document. Please check the file and try again."
+                });
+            });
+        }
+        
+        function displayResults(data) {
+            // Switch to results view
+            loader.classList.add('hidden');
+            resultsSection.classList.remove('hidden');
+            resultsSection.classList.add('fade-in');
+
+            document.getElementById('report-filename').textContent = data.filename || "N/A";
+            document.getElementById('report-type').textContent = data.document_type || "Error";
+
+            // Update confidence score and progress circle
+            const confidence = parseFloat(data.confidence_score) || 0;
+            const confidenceText = document.getElementById('report-confidence-text');
+            const circleBar = document.querySelector('.progress-circle-bar');
+            const circumference = 2 * Math.PI * 40; // 2 * PI * radius
+            const offset = circumference - (confidence * circumference);
+            
+            confidenceText.textContent = `${(confidence * 100).toFixed(0)}%`;
+            circleBar.style.strokeDashoffset = offset;
+
+
+            // Populate missing fields
+            const missingFieldsContainer = document.getElementById('report-missing-fields');
+            missingFieldsContainer.innerHTML = '';
+            if (data.missing_fields && data.missing_fields.length > 0) {
+                data.missing_fields.forEach(field => {
+                    const tag = document.createElement('span');
+                    tag.className = 'missing-field-tag';
+                    tag.textContent = field.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+                    missingFieldsContainer.appendChild(tag);
+                });
+            } else {
+                missingFieldsContainer.innerHTML = '<p class="text-sm text-gray-500">No missing fields detected.</p>';
+            }
+
+            // Populate recommendations
+            const recommendationsContainer = document.getElementById('report-recommendations');
+            recommendationsContainer.innerHTML = '';
+            if (data.recommendations) {
+                // Assuming recommendations might be a checklist starting with "-"
+                const recommendations = data.recommendations.split('- ').filter(item => item.trim() !== '');
+                if (recommendations.length > 1) {
+                    recommendations.forEach(item => {
+                        const li = document.createElement('div');
+                        li.className = 'checklist-item';
+                        li.innerHTML = `<svg class="h-6 w-6 mt-0.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg><span>${item.trim()}</span>`;
+                        recommendationsContainer.appendChild(li);
+                    });
+                } else {
+                    recommendationsContainer.innerHTML = `<p>${data.recommendations}</p>`;
+                }
+            } else {
+                 recommendationsContainer.innerHTML = '<p class="text-sm text-gray-500">No recommendations available.</p>';
+            }
+            
+            // Show and update download link
+            const downloadLink = document.getElementById('download-link');
+            if(data.filename) {
+                downloadLink.href = `http://127.0.0.1:5000/download/${encodeURIComponent(data.filename)}`;
+                downloadLink.classList.remove('hidden');
+            }
+        }
+        
+        startNewBtn.addEventListener('click', () => {
+            // Reset UI to initial state
+            resultsSection.classList.add('hidden');
+            resultsSection.classList.remove('fade-in');
+            initialState.classList.remove('hidden');
+            
+            // Reset form
+            uploadForm.reset();
+            fileNameDisplay.textContent = 'Upload a PDF';
+        });
+
+    </script>
+</body>
+</html>
+
